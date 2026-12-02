@@ -1,10 +1,15 @@
 import axios from 'axios';
 
+function normalizeApiBaseUrl(rawUrl) {
+  const base = (rawUrl || 'http://localhost:8000/api').trim().replace(/\/+$/, '');
+  return base.endsWith('/api') ? base : `${base}/api`;
+}
+
 /**
  * Axios instance configured with environment-based Base URL.
  */
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api',
+  baseURL: normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
   timeout: 30000,
   headers: {
     'Accept': 'application/json',
