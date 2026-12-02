@@ -372,6 +372,8 @@ const createCoordinator = async (req, res) => {
 
         // Send activation / welcome email
         const frontendUrl = (process.env.FRONTEND_URL || "https://anonymous-grievance-management.vercel.app").replace(/\/+$/, "");
+        let emailSent = false;
+        let emailWarning = null;
         try {
             await sendCoordinatorInvitationEmail({
                 coordinatorEmail: coordinator.email,
@@ -384,12 +386,16 @@ const createCoordinator = async (req, res) => {
                     : null,
                 initialPassword: tempPassword,
             });
+            emailSent = true;
         } catch (mailErr) {
+            emailWarning = mailErr.message;
             console.warn("Coordinator invitation email warning:", mailErr.message);
         }
 
         return res.status(201).json({
             message: "Coordinator account created successfully",
+            emailSent,
+            emailWarning,
             coordinator: {
                 id: coordinator._id,
                 _id: coordinator._id,

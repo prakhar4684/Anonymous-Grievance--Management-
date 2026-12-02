@@ -1,18 +1,120 @@
 const { BrevoClient } = require("@getbrevo/brevo");
+const nodemailer = require("nodemailer");
+const { Resend } = require("resend");
 const fs = require("fs");
 const path = require("path");
 
 // ==========================================
-// BREVO CLIENT
+// EMAIL CLIENTS & CONFIGURATION
 // ==========================================
-const brevo = new BrevoClient({
-    apiKey: process.env.BREVO_API_KEY,
+const getSender = () => ({
+    name: (process.env.BREVO_SENDER_NAME || "Grievance Platform").trim(),
+    email: (process.env.BREVO_SENDER_EMAIL || "praakharshukla4004@gmail.com").trim(),
 });
 
-const getSender = () => ({
-    name: process.env.BREVO_SENDER_NAME || "Grievance Platform",
-    email: process.env.BREVO_SENDER_EMAIL || "praakharshukla4004@gmail.com",
-});
+const getBrevoClient = () => {
+    const apiKey = process.env.BREVO_API_KEY ? process.env.BREVO_API_KEY.trim() : "";
+    return apiKey ? new BrevoClient({ apiKey }) : null;
+};
+
+const getSmtpTransporter = () => {
+    const host = process.env.SMTP_HOST ? process.env.SMTP_HOST.trim() : "";
+    const user = process.env.SMTP_USER ? process.env.SMTP_USER.trim() : "";
+    const pass = process.env.SMTP_PASS ? process.env.SMTP_PASS.trim() : "";
+    if (!host || !user || !pass) return null;
+
+    const port = Number(process.env.SMTP_PORT || 587);
+    return nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        auth: { user, pass },
+    });
+};
+
+/**
+ * Dispatch transactional email using configured providers:
+ * 1) Brevo API (if BREVO_API_KEY is set)
+ * 2) SMTP via Nodemailer (if SMTP_HOST, SMTP_USER, SMTP_PASS are set)
+ * 3) Resend API (if RESEND_API_KEY is set)
+ */
+const dispatchEmail = async ({ toEmail, subject, htmlContent, attachments = [] }) => {
+    const sender = getSender();
+    const errors = [];
+
+    // 1. Try Brevo API
+    const brevo = getBrevoClient();
+    if (brevo) {
+        try {
+            const payload = {
+                sender,
+                to: [{ email: toEmail }],
+                subject,
+                htmlContent,
+            };
+            if (attachments.length > 0) {
+                payload.attachment = attachments;
+            }
+            const response = await brevo.transactionalEmails.sendTransacEmail(payload);
+            console.log(`Email dispatched via Brevo to: ${toEmail}`);
+            return response;
+        } catch (err) {
+            const msg = err.message || String(err);
+            errors.push(`Brevo: ${msg}`);
+            if (msg.includes("unrecognised IP") || msg.includes("authorised_ips")) {
+                console.error(
+                    "Brevo blocked server IP. Disable IP restriction or authorize server IP at https://app.brevo.com/security/authorised_ips"
+                );
+            }
+        }
+    }
+
+    // 2. Fallback / Primary SMTP (e.g., Gmail App Password or Brevo SMTP Relay)
+    const transporter = getSmtpTransporter();
+    if (transporter) {
+        try {
+            const info = await transporter.sendMail({
+                from: `"${sender.name}" <${process.env.SMTP_FROM || sender.email}>`,
+                to: toEmail,
+                subject,
+                html: htmlContent,
+                attachments: attachments.map((att) => ({
+                    filename: att.name,
+                    content: Buffer.from(att.content, "base64"),
+                })),
+            });
+            console.log(`Email dispatched via SMTP to: ${toEmail}`);
+            return info;
+        } catch (err) {
+            errors.push(`SMTP: ${err.message}`);
+        }
+    }
+
+    // 3. Fallback Resend API
+    const resendKey = process.env.RESEND_API_KEY ? process.env.RESEND_API_KEY.trim() : "";
+    if (resendKey) {
+        try {
+            const resend = new Resend(resendKey);
+            const res = await resend.emails.send({
+                from: process.env.RESEND_FROM || `${sender.name} <onboarding@resend.dev>`,
+                to: [toEmail],
+                subject,
+                html: htmlContent,
+                attachments: attachments.map((att) => ({
+                    filename: att.name,
+                    content: Buffer.from(att.content, "base64"),
+                })),
+            });
+            if (res.error) throw new Error(res.error.message || JSON.stringify(res.error));
+            console.log(`Email dispatched via Resend to: ${toEmail}`);
+            return res;
+        } catch (err) {
+            errors.push(`Resend: ${err.message}`);
+        }
+    }
+
+    throw new Error(errors.length > 0 ? errors.join(" | ") : "No email provider configured in environment variables.");
+};
 
 // Helper to format file sizes for email
 const formatBytes = (bytes) => {
@@ -81,11 +183,7 @@ const sendComplaintEmail = async ({
             `);
         }
 
-        const emailData = {
-            sender: getSender(),
-            to: [{ email: coordinatorEmail }],
-            subject: `[New Grievance Alert] ${complaintId} • ${departmentName} • ${title}`,
-            htmlContent: `
+        const htmlContent = `
 <!DOCTYPE html>
 <html>
 <body style="margin:0; padding:0; background:#f4f6f8; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
@@ -165,18 +263,16 @@ const sendComplaintEmail = async ({
 </div>
 </body>
 </html>
-            `,
-        };
+            `;
 
-        if (attachments.length > 0) {
-            emailData.attachment = attachments;
-        }
-
-        const response = await brevo.transactionalEmails.sendTransacEmail(emailData);
-        console.log(`Email successfully dispatched to coordinator: ${coordinatorEmail}`);
-        return response;
+        return await dispatchEmail({
+            toEmail: coordinatorEmail,
+            subject: `[New Grievance Alert] ${complaintId} • ${departmentName} • ${title}`,
+            htmlContent,
+            attachments,
+        });
     } catch (error) {
-        console.error("Brevo email dispatch failed:", error.message);
+        console.error("Complaint email dispatch failed:", error.message);
         throw error;
     }
 };
@@ -194,11 +290,7 @@ const sendCoordinatorInvitationEmail = async ({
     initialPassword,
 }) => {
     try {
-        const emailData = {
-            sender: getSender(),
-            to: [{ email: coordinatorEmail }],
-            subject: `[Coordinator Account] Welcome to ${organizationName} Grievance Portal`,
-            htmlContent: `
+        const htmlContent = `
 <!DOCTYPE html>
 <html>
 <body style="margin:0; padding:0; background:#f4f6f8; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
@@ -264,11 +356,13 @@ const sendCoordinatorInvitationEmail = async ({
 </div>
 </body>
 </html>
-            `,
-        };
+            `;
 
-        const response = await brevo.transactionalEmails.sendTransacEmail(emailData);
-        return response;
+        return await dispatchEmail({
+            toEmail: coordinatorEmail,
+            subject: `[Coordinator Account] Welcome to ${organizationName} Grievance Portal`,
+            htmlContent,
+        });
     } catch (error) {
         console.error("Coordinator invitation email failed:", error.message);
         throw error;
