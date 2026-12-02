@@ -14,9 +14,49 @@ const adminRoutes = require("./routes/adminRoutes");
 const app = express();
 
 // ===============================
-// MIDDLEWARE
+// MIDDLEWARE & CORS
 // ===============================
-app.use(cors());
+const defaultAllowedOrigins = [
+    "https://anonymous-grievance-management.vercel.app",
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:3001",
+    "http://127.0.0.1:5173",
+];
+
+const envOrigins = [
+    process.env.FRONTEND_URL,
+    ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(",") : []),
+]
+    .filter(Boolean)
+    .map((url) => url.trim().replace(/\/+$/, ""));
+
+const allowedOrigins = new Set([...defaultAllowedOrigins, ...envOrigins]);
+
+const corsOptions = {
+    origin(origin, callback) {
+        // Allow requests without Origin header (e.g., server-to-server, Postman, curl)
+        if (!origin) return callback(null, true);
+
+        const normalizedOrigin = origin.replace(/\/+$/, "");
+        const isVercelPreview = /^https:\/\/anonymous-grievance-management(-[a-z0-9-]+)?\.vercel\.app$/i.test(
+            normalizedOrigin
+        );
+
+        if (allowedOrigins.has(normalizedOrigin) || isVercelPreview) {
+            return callback(null, true);
+        }
+
+        return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "Accept"],
+};
+
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

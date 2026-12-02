@@ -38,6 +38,8 @@ const getMediaMeta = (filename = "", mimetype = "") => {
     return { label: "Document", icon: "📄", color: "#475569", bg: "#f1f5f9" };
 };
 
+const FRONTEND_URL = (process.env.FRONTEND_URL || "https://anonymous-grievance-management.vercel.app").replace(/\/+$/, "");
+
 // ==========================================
 // SEND COMPLAINT NOTIFICATION EMAIL TO COORDINATOR
 // ==========================================
@@ -49,7 +51,7 @@ const sendComplaintEmail = async ({
     title,
     description,
     files = [],
-    loginUrl = "http://localhost:3001/coordinator/login",
+    loginUrl = `${FRONTEND_URL}/coordinator/login`,
 }) => {
     try {
         const attachments = [];
@@ -243,7 +245,7 @@ const sendCoordinatorInvitationEmail = async ({
                 `
                 : `
                 <div style="text-align:center; margin:24px 0;">
-                    <a href="http://localhost:3001/coordinator/login" style="display:inline-block; background:#44A1A4; color:#ffffff; font-weight:bold; font-size:14px; padding:12px 28px; border-radius:10px; text-decoration:none;">
+                    <a href="${FRONTEND_URL}/coordinator/login" style="display:inline-block; background:#44A1A4; color:#ffffff; font-weight:bold; font-size:14px; padding:12px 28px; border-radius:10px; text-decoration:none;">
                         Sign In to Coordinator Portal
                     </a>
                 </div>

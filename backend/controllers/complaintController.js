@@ -140,6 +140,7 @@ const createComplaint = async (req, res) => {
 
         // 7. Dispatch Email Notification if coordinator assigned
         let emailSent = false;
+        const frontendUrl = (process.env.FRONTEND_URL || "https://anonymous-grievance-management.vercel.app").replace(/\/+$/, "");
         if (coordinator && coordinator.email) {
             try {
                 await sendComplaintEmail({
@@ -150,7 +151,7 @@ const createComplaint = async (req, res) => {
                     title: complaint.title,
                     description: complaint.description,
                     files,
-                    loginUrl: "http://localhost:3001/coordinator/login",
+                    loginUrl: `${frontendUrl}/coordinator/login`,
                 });
                 emailSent = true;
                 complaint.notificationStatus = "sent";

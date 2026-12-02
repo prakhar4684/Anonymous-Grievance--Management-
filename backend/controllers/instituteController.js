@@ -371,6 +371,7 @@ const createCoordinator = async (req, res) => {
         await department.save();
 
         // Send activation / welcome email
+        const frontendUrl = (process.env.FRONTEND_URL || "https://anonymous-grievance-management.vercel.app").replace(/\/+$/, "");
         try {
             await sendCoordinatorInvitationEmail({
                 coordinatorEmail: coordinator.email,
@@ -379,7 +380,7 @@ const createCoordinator = async (req, res) => {
                 organizationName: req.organization.name,
                 departmentName: department.name,
                 activationLink: activationToken
-                    ? `http://localhost:3001/coordinator/activate?token=${activationToken}`
+                    ? `${frontendUrl}/coordinator/activate?token=${activationToken}`
                     : null,
                 initialPassword: tempPassword,
             });
