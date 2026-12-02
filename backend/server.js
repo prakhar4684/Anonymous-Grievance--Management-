@@ -68,29 +68,29 @@ connectDB();
 // ===============================
 // ROUTES
 // ===============================
+// Mount under both /api/* and /* so deployments work even if VITE_API_BASE_URL omits /api
+const routeMounts = [
+    ["/institute", instituteRoutes],
+    ["/organizations", organizationRoutes],
+    ["/coordinator", coordinatorRoutes],
+    ["/complaints", complaintRoutes],
+    ["/pages", pageRoutes],
+    ["/admin", adminRoutes],
+];
 
-// Institute Workspace & Management (Private)
-app.use("/api/institute", instituteRoutes);
-
-// Public Organization / Institute Listing (for complaint dropdowns)
-app.use("/api/organizations", organizationRoutes);
-
-// Coordinator Portal & Grievances (Private & Activation)
-app.use("/api/coordinator", coordinatorRoutes);
-
-// Anonymous Grievance Submission (100% Public)
-app.use("/api/complaints", complaintRoutes);
-
-// Legacy Admin & Pages Support
-app.use("/api/pages", pageRoutes);
-app.use("/api/admin", adminRoutes);
+for (const [subPath, handler] of routeMounts) {
+    app.use(`/api${subPath}`, handler);
+    app.use(subPath, handler);
+}
 
 // Disable public overall dashboard per security requirements
-app.use("/api/dashboard", (req, res) => {
+const disableDashboard = (req, res) => {
     res.status(404).json({
         message: "Public global dashboard has been disabled to preserve institute confidentiality."
     });
-});
+};
+app.use("/api/dashboard", disableDashboard);
+app.use("/dashboard", disableDashboard);
 
 // Health check
 app.get("/", (req, res) => {
